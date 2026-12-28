@@ -1,0 +1,7 @@
+# Only for the automated tests. The notebooks install what they need themselves.
+pyspark
+pytest
+pyarrow
+databricks-sdk
+boto3
+moto[athena,s3]
