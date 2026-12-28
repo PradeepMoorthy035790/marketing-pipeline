@@ -25,8 +25,10 @@ This pipeline processes Google Analytics 4 events from the Google Merchandise St
 4. Run `01_ingest`, `02_bronze`, `03_silver`, `04_gold` and `05_quality_checks` in order.
 5. Change the `start` and `end` boxes in `01_ingest` to load more days, then run the
    notebooks again. Only new data is added.
-6. **AWS:** create a SageMaker AI notebook instance with this repo as its Git repository.
+6. **AWS:** create a SageMaker AI notebook instance (`ml.t3.medium`, platform
+   `notebook-al2023-v2`) with this repo as its Git repository.
    Its role needs `AmazonSageMakerFullAccess` and `AmazonAthenaFullAccess`.
+   In Databricks, create a short-lived access token with the `sql` scope.
    Run `aws/gold_to_athena.ipynb`, then stop the instance.
 
 If step 1 says Google is blocked, use `aws/ingest_from_aws.ipynb` in place of `01_ingest`.
