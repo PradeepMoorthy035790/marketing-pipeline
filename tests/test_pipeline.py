@@ -30,6 +30,14 @@ def event(user, sec, name, medium="organic", session=1, txn=None, revenue=None):
             "(organic)", txn, revenue, json.dumps(params), json.dumps(items))
 
 
+def run_checks(spark):
+    """Run the real queries from the quality notebook and return the bad row counts."""
+    scope = {}
+    exec((ROOT / "notebooks/05_quality_checks.py").read_text().split("results =")[0], scope)
+    return {name: int(spark.sql(sql.replace("workspace.marketing.", "")).first()[0])
+            for name, sql in scope["CHECKS"].items()}
+
+
 @pytest.fixture(scope="module")
 def tables():
     spark = (SparkSession.builder.master("local[1]")
@@ -46,7 +54,9 @@ def tables():
         event("D", 0, "purchase", medium="(none)", txn="(not set)", revenue=15.0),
         event("E", 0, "page_view", session=None),                    # no session id
     ]
-    silver = bronze_to_silver(spark.createDataFrame(rows, SCHEMA))
+    bronze = spark.createDataFrame(rows, SCHEMA)
+    bronze.createOrReplaceTempView("bronze_events")
+    silver = bronze_to_silver(bronze)
     silver.createOrReplaceTempView("silver_events")
     result = {"silver": silver.collect()}
     text = (ROOT / "notebooks/04_gold.sql").read_text()
@@ -60,6 +70,11 @@ def tables():
     result["sessions"] = {r.user_pseudo_id: r for r in spark.table("gold_sessions").collect()}
     result["types"] = dict(spark.table("gold_sessions").dtypes)
     result["daily_types"] = dict(spark.table("gold_channel_daily").dtypes)
+    result["checks"] = run_checks(spark)
+    # The same checks again, after a second day reaches bronze but not silver.
+    late = spark.createDataFrame([("20201128", *event("F", 0, "view_item")[1:])], SCHEMA)
+    bronze.union(late).createOrReplaceTempView("bronze_events")
+    result["checks_missing_day"] = run_checks(spark)
     yield result
     spark.stop()
 
@@ -94,3 +109,12 @@ def test_types_match_athena(tables):
     for table, key in (("gold_sessions", "types"), ("gold_channel_daily", "daily_types")):
         body = re.search(rf"marketing\.{table} \((.*?)\n\)", ddl, re.S).group(1)
         assert dict(c.split() for c in body.split(",")) == tables[key]
+
+
+def test_quality_checks_pass_on_good_data(tables):
+    assert set(tables["checks"].values()) == {0}
+
+
+def test_quality_checks_catch_a_missing_day(tables):
+    failed = {name for name, bad in tables["checks_missing_day"].items() if bad}
+    assert failed == {"every bronze day is in silver"}
