@@ -5,7 +5,12 @@
 
 # COMMAND ----------
 
-# MAGIC %pip install --quiet google-cloud-bigquery
+# MAGIC %md
+# MAGIC `cryptography` stays at the version Databricks already has. A newer one breaks its `msal` package.
+
+# COMMAND ----------
+
+# MAGIC %pip install --quiet google-cloud-bigquery cryptography==46.0.3
 
 # COMMAND ----------
 
