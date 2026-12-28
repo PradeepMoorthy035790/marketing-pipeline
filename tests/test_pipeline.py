@@ -3,12 +3,14 @@ import json
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from pyspark.sql import SparkSession
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.kafka_stream import EVENT_COLUMNS, parse_messages, to_message  # noqa: E402
 from src.transforms import bronze_to_silver  # noqa: E402
 
 SCHEMA = (
@@ -32,7 +34,7 @@ def event(user, sec, name, medium="organic", session=1, txn=None, revenue=None):
 
 def run_checks(spark):
     """Run the real queries from the quality notebook and return the bad row counts."""
-    scope = {}
+    scope = {"spark": SimpleNamespace(catalog=SimpleNamespace(tableExists=lambda name: True))}
     exec((ROOT / "notebooks/05_quality_checks.py").read_text().split("results =")[0], scope)
     return {name: int(spark.sql(sql.replace("workspace.marketing.", "")).first()[0])
             for name, sql in scope["CHECKS"].items()}
@@ -56,7 +58,13 @@ def tables():
     ]
     bronze = spark.createDataFrame(rows, SCHEMA)
     bronze.createOrReplaceTempView("bronze_events")
-    silver = bronze_to_silver(bronze)
+    # The same day again through Kafka, as the raw messages Databricks would read.
+    messages = [to_message(dict(zip(EVENT_COLUMNS, row))) for row in rows]
+    kafka = parse_messages(spark.createDataFrame(
+        [(k, v, "ga4-events", 0, i) for i, (k, v) in enumerate(messages)],
+        "key binary, value binary, topic string, partition int, offset bigint"))
+    kafka.createOrReplaceTempView("bronze_kafka_events")
+    silver = bronze_to_silver(bronze.unionByName(kafka.select(*EVENT_COLUMNS)))
     silver.createOrReplaceTempView("silver_events")
     result = {"silver": silver.collect()}
     text = (ROOT / "notebooks/04_gold.sql").read_text()
@@ -80,6 +88,7 @@ def tables():
 
 
 def test_duplicates_and_sessionless_events_are_removed(tables):
+    # Every event arrived twice, once from a file and once through Kafka.
     assert len(tables["silver"]) == 9
     assert "E" not in tables["sessions"]
 
