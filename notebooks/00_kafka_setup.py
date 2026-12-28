@@ -1,8 +1,13 @@
 # Databricks notebook source
 # MAGIC %md
 # MAGIC # Kafka setup: run once
-# MAGIC Upload the key file from Confluent Cloud to the `private` Volume, then run this notebook.
-# MAGIC It saves the key as Databricks secrets and deletes the file.
+# MAGIC Upload one `.txt` file to the `private` Volume, then run this notebook.
+# MAGIC It saves the login as Databricks secrets and deletes the file.
+# MAGIC
+# MAGIC - **Confluent Cloud:** upload the API key file you downloaded.
+# MAGIC - **Redpanda:** make a text file with these three lines, filled in:
+# MAGIC   `Username:`, `Password:` and `Bootstrap server:`
+# MAGIC
 # MAGIC If it asks for the server address, paste the cluster's bootstrap server in the box.
 
 # COMMAND ----------
@@ -36,4 +41,4 @@ else:
         for name, value in secrets.items():
             w.secrets.put_secret("marketing", name, string_value=value)
         files[0].unlink()
-        print("Kafka key saved as secrets. The uploaded file was deleted.")
+        print(f"Kafka login saved as secrets ({secrets['kafka_mechanism']}). The uploaded file was deleted.")

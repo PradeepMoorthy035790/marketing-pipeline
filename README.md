@@ -7,7 +7,7 @@ This pipeline processes Google Analytics 4 events from the Google Merchandise St
 
     GitHub (all code)
        |-- Databricks Git folder:  BigQuery API -> Volume -> bronze -> silver -> gold
-       |-- Kafka (optional):       BigQuery API -> Confluent topic -> bronze_kafka -> silver
+       |-- Kafka (optional):       BigQuery API -> Kafka topic -> bronze_kafka -> silver
        |-- AWS SageMaker notebook: gold -> S3 -> Athena
 
 | Layer | Contents |
@@ -32,9 +32,11 @@ This pipeline processes Google Analytics 4 events from the Google Merchandise St
    In Databricks, create a short-lived access token with the `sql` scope.
    Run `aws/gold_to_athena.ipynb`, then stop the instance.
 
-7. **Kafka (optional):** replay one more day of events as a stream.
-   Run `00_kafka_connection_check`. In Confluent Cloud, create a Basic cluster on AWS `us-east-2`
-   and an API key for it. Upload the key file to the `private` Volume and run `00_kafka_setup`.
+7. **Kafka (optional):** replay one more day of events as a stream, using Confluent Cloud
+   or Redpanda Serverless, which speaks the Kafka protocol.
+   Run `00_kafka_connection_check` for your choice. Create a cluster on AWS and a login for it:
+   an API key in Confluent, or a user with full permissions in Redpanda. Put the login in a
+   text file as `00_kafka_setup` describes, upload it to the `private` Volume and run `00_kafka_setup`.
    Then run `06_kafka_replay`, `07_kafka_bronze`, and `03_silver` to `05_quality_checks` again.
    Delete the cluster when you finish.
 
