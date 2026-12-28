@@ -16,16 +16,24 @@ EVENT_COLUMNS = [column.split()[0] for column in EVENT_SCHEMA.split(", ")]
 
 
 def read_key_file(text: str) -> dict:
-    """Find the key, secret and server address in a downloaded Confluent key file."""
+    """Read the login from a Confluent key file, or from a text file with Redpanda's details."""
     def after(label):
         match = re.search(rf"^\s*{label}\s*:\s*(\S+)", text, flags=re.I | re.M)
         return match.group(1) if match else None
 
+    confluent = after("API key") is not None
     return {
-        "kafka_key": after("API key"),
-        "kafka_secret": after("API secret"),
+        "kafka_key": after("API key") if confluent else after("Username"),
+        "kafka_secret": after("API secret") if confluent else after("Password"),
         "kafka_bootstrap": after("Bootstrap server"),
+        "kafka_mechanism": "PLAIN" if confluent else after("Mechanism") or "SCRAM-SHA-256",
     }
+
+
+def load_login(get_secret) -> dict:
+    """Collect the saved login. get_secret takes a secret's name and returns its value."""
+    names = ("bootstrap", "key", "secret", "mechanism")
+    return {name: get_secret(f"kafka_{name}") for name in names}
 
 
 def to_message(event: dict) -> tuple:
@@ -58,14 +66,32 @@ def replay(producer, events: list, batch_size: int = 5000, pause: float = 1.0) -
     return len(events)
 
 
-def spark_kafka_options(bootstrap: str, key: str, secret: str) -> dict:
+def producer_config(bootstrap: str, key: str, secret: str, mechanism: str) -> dict:
+    """Connection settings for the Python Kafka client."""
+    return {
+        "bootstrap.servers": bootstrap,
+        "security.protocol": "SASL_SSL",
+        "sasl.mechanisms": mechanism,
+        "sasl.username": key,
+        "sasl.password": secret,
+    }
+
+
+def spark_kafka_options(bootstrap: str, key: str, secret: str, mechanism: str) -> dict:
     """Connection settings for Spark. Databricks ships Kafka under the name kafkashaded."""
-    login = "kafkashaded.org.apache.kafka.common.security.plain.PlainLoginModule"
+    module = "plain.PlainLoginModule" if mechanism == "PLAIN" else "scram.ScramLoginModule"
+
+    def quote(value):
+        return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
     return {
         "kafka.bootstrap.servers": bootstrap,
         "kafka.security.protocol": "SASL_SSL",
-        "kafka.sasl.mechanism": "PLAIN",
-        "kafka.sasl.jaas.config": f'{login} required username="{key}" password="{secret}";',
+        "kafka.sasl.mechanism": mechanism,
+        "kafka.sasl.jaas.config": (
+            f"kafkashaded.org.apache.kafka.common.security.{module} required "
+            f"username={quote(key)} password={quote(secret)};"
+        ),
     }
 
 

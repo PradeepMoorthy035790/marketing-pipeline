@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.athena import copy_gold_to_s3, run_query, statements  # noqa: E402
 from src.ingest import ingest_days  # noqa: E402
-from src.kafka_stream import read_key_file, replay  # noqa: E402
+from src.kafka_stream import (  # noqa: E402
+    load_login, producer_config, read_key_file, replay, spark_kafka_options)
 
 
 class FakeBigQuery:
@@ -122,5 +123,21 @@ def test_confluent_key_file_is_read(gap):
            f"Bootstrap server:{gap}pkc-1.aws.confluent.cloud:9092\n"
     assert read_key_file(text) == {
         "kafka_key": "K1", "kafka_secret": "s/+=",
-        "kafka_bootstrap": "pkc-1.aws.confluent.cloud:9092"}
+        "kafka_bootstrap": "pkc-1.aws.confluent.cloud:9092", "kafka_mechanism": "PLAIN"}
     assert read_key_file("nothing here")["kafka_key"] is None
+
+
+def test_redpanda_login_reaches_both_clients():
+    saved = read_key_file("Username: pipeline\nPassword: a\"b\\c\nBootstrap server: x.redpanda.com:9092\n")
+    assert saved["kafka_mechanism"] == "SCRAM-SHA-256"
+    login = load_login(saved.get)
+    assert producer_config(**login)["sasl.password"] == 'a"b\\c'
+    options = spark_kafka_options(**login)
+    assert options["kafka.sasl.mechanism"] == "SCRAM-SHA-256"
+    assert "scram.ScramLoginModule" in options["kafka.sasl.jaas.config"]
+    assert 'password="a\\"b\\\\c";' in options["kafka.sasl.jaas.config"]
+
+
+def test_confluent_login_uses_plain():
+    options = spark_kafka_options("b:9092", "k", "s", "PLAIN")
+    assert "plain.PlainLoginModule" in options["kafka.sasl.jaas.config"]

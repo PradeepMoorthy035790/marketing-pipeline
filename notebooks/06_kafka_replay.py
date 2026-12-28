@@ -27,20 +27,14 @@ from confluent_kafka.admin import AdminClient, NewTopic
 
 sys.path.append(os.path.abspath(".."))
 from src.ingest import bigquery_client, fetch_day
-from src.kafka_stream import TOPIC, replay
+from src.kafka_stream import TOPIC, load_login, producer_config, replay
 
-config = {
-    "bootstrap.servers": dbutils.secrets.get("marketing", "kafka_bootstrap"),
-    "security.protocol": "SASL_SSL",
-    "sasl.mechanisms": "PLAIN",
-    "sasl.username": dbutils.secrets.get("marketing", "kafka_key"),
-    "sasl.password": dbutils.secrets.get("marketing", "kafka_secret"),
-    "ssl.ca.location": certifi.where(),
-}
+login = load_login(lambda name: dbutils.secrets.get("marketing", name))
+config = {**producer_config(**login), "ssl.ca.location": certifi.where()}
 
 # COMMAND ----------
 
-# Three partitions let Kafka spread the work. Replication 3 is what Confluent Cloud requires.
+# Three partitions let Kafka spread the work. The cloud services keep 3 copies of each.
 admin = AdminClient(config)
 try:
     new_topic = NewTopic(TOPIC, num_partitions=3, replication_factor=3)

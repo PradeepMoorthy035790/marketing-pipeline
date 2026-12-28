@@ -10,15 +10,13 @@ import os
 import sys
 
 sys.path.append(os.path.abspath(".."))
-from src.kafka_stream import TOPIC, parse_messages, spark_kafka_options
+from src.kafka_stream import TOPIC, load_login, parse_messages, spark_kafka_options
 
 TARGET = "workspace.marketing.bronze_kafka_events"
 CHECKPOINT = "/Volumes/workspace/marketing/landing/_checkpoint_kafka"
 
-options = spark_kafka_options(
-    *[dbutils.secrets.get("marketing", name)
-      for name in ("kafka_bootstrap", "kafka_key", "kafka_secret")]
-)
+login = load_login(lambda name: dbutils.secrets.get("marketing", name))
+options = spark_kafka_options(**login)
 
 # COMMAND ----------
 
