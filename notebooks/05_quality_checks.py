@@ -8,6 +8,9 @@
 S = "workspace.marketing"
 CHECKS = {
     "silver has rows": f"SELECT IF(COUNT(*) = 0, 1, 0) FROM {S}.silver_events",
+    "every bronze day is in silver": f"""SELECT COUNT(*) FROM (
+        SELECT DISTINCT to_date(event_date, 'yyyyMMdd') AS day FROM {S}.bronze_events
+        EXCEPT SELECT event_date FROM {S}.silver_events)""",
     "event_id is unique": f"SELECT COUNT(*) - COUNT(DISTINCT event_id) FROM {S}.silver_events",
     "session_key is unique": f"SELECT COUNT(*) - COUNT(DISTINCT session_key) FROM {S}.gold_sessions",
     "no negative revenue": f"SELECT COUNT(*) FROM {S}.gold_sessions WHERE revenue_usd < 0",
