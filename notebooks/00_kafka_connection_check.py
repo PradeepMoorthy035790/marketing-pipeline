@@ -13,7 +13,7 @@ SERVICES = {
     "Confluent": ("confluent.cloud:443", "pkc-ep9mm.us-east-2.aws.confluent.cloud:9092"),
     "Redpanda": ("cloud.redpanda.com:443", "abc.any.us-east-1.mpx.prd.cloud.redpanda.com:9092"),
 }
-dbutils.widgets.dropdown("service", "Confluent", list(SERVICES))
+dbutils.widgets.dropdown("service", "Redpanda", list(SERVICES))
 dbutils.widgets.text("bootstrap", "")
 
 # COMMAND ----------
