@@ -29,9 +29,10 @@ This pipeline processes Google Analytics 4 events from the Google Merchandise St
    `notebook-al2023-v2`) with this repo as its Git repository.
    Let it create a new role, which comes with `AmazonSageMakerFullAccess`. The role also needs
    `AmazonAthenaFullAccess`. The newer AWS sign-up hides the IAM Roles page, so attach it in
-   AWS CloudShell, using your instance's name:
+   AWS CloudShell. Use your instance's name and region, because CloudShell may start in another
+   region:
 
-       ROLE=$(aws sagemaker describe-notebook-instance --notebook-instance-name marketing-notebook --query RoleArn --output text)
+       ROLE=$(aws sagemaker describe-notebook-instance --region us-east-2 --notebook-instance-name marketing-notebook --query RoleArn --output text)
        aws iam attach-role-policy --role-name "${ROLE##*/}" --policy-arn arn:aws:iam::aws:policy/AmazonAthenaFullAccess
 
    In Databricks, create a short-lived access token with the `sql` scope.
