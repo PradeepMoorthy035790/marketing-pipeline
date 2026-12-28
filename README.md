@@ -7,6 +7,7 @@ This pipeline processes Google Analytics 4 events from the Google Merchandise St
 
     GitHub (all code)
        |-- Databricks Git folder:  BigQuery API -> Volume -> bronze -> silver -> gold
+       |-- Kafka (optional):       BigQuery API -> Confluent topic -> bronze_kafka -> silver
        |-- AWS SageMaker notebook: gold -> S3 -> Athena
 
 | Layer | Contents |
@@ -31,6 +32,12 @@ This pipeline processes Google Analytics 4 events from the Google Merchandise St
    In Databricks, create a short-lived access token with the `sql` scope.
    Run `aws/gold_to_athena.ipynb`, then stop the instance.
 
+7. **Kafka (optional):** replay one more day of events as a stream.
+   Run `00_kafka_connection_check`. In Confluent Cloud, create a Basic cluster on AWS `us-east-2`
+   and an API key for it. Upload the key file to the `private` Volume and run `00_kafka_setup`.
+   Then run `06_kafka_replay`, `07_kafka_bronze`, and `03_silver` to `05_quality_checks` again.
+   Delete the cluster when you finish.
+
 If step 1 says Google is blocked, use `aws/ingest_from_aws.ipynb` in place of `01_ingest`.
 Never commit tokens or keys.
 
@@ -44,4 +51,4 @@ cloud services.
 - Channel means how the visitor was first acquired, not every channel they used.
 - There is no ad spend, so the project does not report return on ad spend.
 - Google obfuscated the data, so some totals may not agree with each other.
-- This is historical data, not a live feed.
+- This is historical data. The Kafka step replays a past day; it is not a live feed.

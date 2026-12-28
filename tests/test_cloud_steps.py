@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.athena import copy_gold_to_s3, run_query, statements  # noqa: E402
 from src.ingest import ingest_days  # noqa: E402
+from src.kafka_stream import read_key_file, replay  # noqa: E402
 
 
 class FakeBigQuery:
@@ -81,3 +82,45 @@ def test_gold_reaches_s3_and_athena(monkeypatch):
         athena = boto3.client("athena", region_name="us-east-1")
         for statement in sql:
             run_query(athena, statement, "demo", 0)
+
+
+class FakeProducer:
+    def __init__(self, error=None):
+        self.sent, self.error, self.full_once = [], error, True
+
+    def produce(self, topic, key, value, on_delivery):
+        if self.full_once:
+            self.full_once = False
+            raise BufferError
+        self.sent.append((key, value))
+        on_delivery(self.error, None)
+
+    def poll(self, timeout):
+        return 0
+
+    def flush(self, timeout):
+        return 0
+
+
+EVENTS = [{"user_pseudo_id": "B", "event_timestamp": 2}, {"user_pseudo_id": "A", "event_timestamp": 1}]
+
+
+def test_replay_sends_every_event_in_time_order():
+    producer = FakeProducer()
+    assert replay(producer, EVENTS, batch_size=1, pause=0) == 2
+    assert [key for key, _ in producer.sent] == [b"A", b"B"]
+
+
+def test_replay_fails_if_an_event_is_not_delivered():
+    with pytest.raises(RuntimeError):
+        replay(FakeProducer(error="refused"), EVENTS, pause=0)
+
+
+@pytest.mark.parametrize("gap", [" ", "\n"])
+def test_confluent_key_file_is_read(gap):
+    text = f"=== Confluent Cloud API key ===\n\nAPI key:{gap}K1\n\nAPI secret:{gap}s/+=\n\n" \
+           f"Bootstrap server:{gap}pkc-1.aws.confluent.cloud:9092\n"
+    assert read_key_file(text) == {
+        "kafka_key": "K1", "kafka_secret": "s/+=",
+        "kafka_bootstrap": "pkc-1.aws.confluent.cloud:9092"}
+    assert read_key_file("nothing here")["kafka_key"] is None

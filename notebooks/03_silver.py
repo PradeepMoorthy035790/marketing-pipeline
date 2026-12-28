@@ -9,10 +9,16 @@ import os
 import sys
 
 sys.path.append(os.path.abspath(".."))
+from src.kafka_stream import EVENT_COLUMNS
 from src.transforms import bronze_to_silver
 
 TARGET = "workspace.marketing.silver_events"
-silver = bronze_to_silver(spark.table("workspace.marketing.bronze_events"))
+KAFKA = "workspace.marketing.bronze_kafka_events"
+
+bronze = spark.table("workspace.marketing.bronze_events").select(*EVENT_COLUMNS)
+if spark.catalog.tableExists(KAFKA):  # only there once the Kafka step has run
+    bronze = bronze.unionByName(spark.table(KAFKA).select(*EVENT_COLUMNS))
+silver = bronze_to_silver(bronze)
 
 # COMMAND ----------
 

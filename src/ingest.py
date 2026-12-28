@@ -44,6 +44,14 @@ def already_landed(dbx, path: str) -> bool:
         return False
 
 
+def fetch_day(bq, day: date):
+    """Download one day of events as an Arrow table."""
+    if not FIRST_DAY <= day <= LAST_DAY:
+        raise ValueError(f"the day must be between {FIRST_DAY} and {LAST_DAY}")
+    # Plain REST download, so only bigquery and oauth2.googleapis.com are needed.
+    return bq.query(QUERY.format(day=f"{day:%Y%m%d}")).to_arrow(create_bqstorage_client=False)
+
+
 def ingest_days(bq, dbx, start: date, end: date) -> dict:
     """Land one Parquet file per day. Days already in the Volume are skipped."""
     if not FIRST_DAY <= start <= end <= LAST_DAY:
@@ -55,10 +63,7 @@ def ingest_days(bq, dbx, start: date, end: date) -> dict:
         if already_landed(dbx, path):
             print(f"{day}: already loaded, skipped")
         else:
-            # Plain REST download, so only bigquery and oauth2.googleapis.com are needed.
-            table = bq.query(QUERY.format(day=f"{day:%Y%m%d}")).to_arrow(
-                create_bqstorage_client=False
-            )
+            table = fetch_day(bq, day)
             buf = io.BytesIO()
             pq.write_table(table, buf)
             buf.seek(0)
