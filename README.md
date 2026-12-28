@@ -27,7 +27,13 @@ This pipeline processes Google Analytics 4 events from the Google Merchandise St
    notebooks again. Only new data is added.
 6. **AWS:** create a SageMaker AI notebook instance (`ml.t3.medium`, platform
    `notebook-al2023-v2`) with this repo as its Git repository.
-   Its role needs `AmazonSageMakerFullAccess` and `AmazonAthenaFullAccess`.
+   Let it create a new role, which comes with `AmazonSageMakerFullAccess`. The role also needs
+   `AmazonAthenaFullAccess`. The newer AWS sign-up hides the IAM Roles page, so attach it in
+   AWS CloudShell, using your instance's name:
+
+       ROLE=$(aws sagemaker describe-notebook-instance --notebook-instance-name marketing-notebook --query RoleArn --output text)
+       aws iam attach-role-policy --role-name "${ROLE##*/}" --policy-arn arn:aws:iam::aws:policy/AmazonAthenaFullAccess
+
    In Databricks, create a short-lived access token with the `sql` scope.
    Run `aws/gold_to_athena.ipynb`, then stop the instance.
 
