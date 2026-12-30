@@ -8,6 +8,7 @@ This pipeline processes Google Analytics 4 events from the Google Merchandise St
     GitHub (all code)
        |-- Databricks Git folder:  BigQuery API -> Volume -> bronze -> silver -> gold
        |-- Kafka (optional):       BigQuery API -> Kafka topic -> bronze_kafka -> silver
+       |                           (a hosted service, or Apache Kafka on the AWS notebook)
        |-- AWS SageMaker notebook: gold -> S3 -> Athena
 
 | Layer | Contents |
@@ -39,6 +40,11 @@ This pipeline processes Google Analytics 4 events from the Google Merchandise St
    text file as `00_kafka_setup` describes, upload it to the `private` Volume and run `00_kafka_setup`.
    Then run `06_kafka_replay`, `07_kafka_bronze`, and `03_silver` to `05_quality_checks` again.
    Delete the cluster when you finish.
+
+   **Without a Kafka account:** run Apache Kafka on the AWS notebook instance instead.
+   Run `06_aws_kafka_export` in Databricks, then `aws/kafka_replay.ipynb` on AWS with a
+   short-lived token that has the `files` scope, then `07_aws_kafka_bronze` and `03_silver` to
+   `05_quality_checks` in Databricks. Stop the instance when you finish.
 
 If step 1 says Google is blocked, use `aws/ingest_from_aws.ipynb` in place of `01_ingest`.
 Never commit tokens or keys.

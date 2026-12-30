@@ -1,4 +1,5 @@
 """Test the ingest and AWS steps with stand-ins for BigQuery, Databricks and AWS."""
+import json
 import sys
 from datetime import date
 from pathlib import Path
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.athena import copy_gold_to_s3, run_query, statements  # noqa: E402
 from src.ingest import ingest_days  # noqa: E402
+from src.kafka_files import FILE_SCHEMA, kafka_to_volume  # noqa: E402
 from src.kafka_stream import (  # noqa: E402
     load_login, producer_config, read_key_file, replay, spark_kafka_options)
 
@@ -37,6 +39,9 @@ class FakeDatabricks:
     def get_metadata(self, path):
         if path not in self.saved:
             raise NotFound("missing")
+
+    def create_directory(self, path):
+        pass
 
     def upload(self, path, contents, overwrite):
         self.saved[path] = contents.read()
@@ -141,3 +146,49 @@ def test_redpanda_login_reaches_both_clients():
 def test_confluent_login_uses_plain():
     options = spark_kafka_options("b:9092", "k", "s", "PLAIN")
     assert "plain.PlainLoginModule" in options["kafka.sasl.jaas.config"]
+
+
+class FakeMessage:
+    def __init__(self, offset):
+        self.number = offset
+
+    def error(self): return None
+    def topic(self): return "ga4-events"
+    def partition(self): return 0
+    def offset(self): return self.number
+    def timestamp(self): return 1, 1000 + self.number
+    def value(self): return json.dumps({**EVENTS[0], "event_name": "purchase"}).encode()
+
+
+class FakeConsumer:
+    def __init__(self, count):
+        self.waiting, self.commits = [FakeMessage(i) for i in range(count)], 0
+
+    def consume(self, size, timeout):
+        batch, self.waiting = self.waiting[:size], self.waiting[size:]
+        return batch
+
+    def commit(self, asynchronous):
+        self.commits += 1
+
+
+def test_kafka_messages_reach_the_volume_with_fixed_columns():
+    consumer, dbx = FakeConsumer(5), FakeDatabricks()
+    assert kafka_to_volume(consumer, dbx, batch_size=2) == 5
+    assert consumer.commits == len(dbx.saved) == 3
+    tables = [pq.read_table(pa.BufferReader(data)) for data in dbx.saved.values()]
+    rows = pa.concat_tables(tables)
+    assert rows.column_names == [column.split()[0] for column in FILE_SCHEMA.split(", ")]
+    assert rows["kafka_offset"].to_pylist() == [0, 1, 2, 3, 4]
+    assert str(rows.schema.field("purchase_revenue_in_usd").type) == "double"
+
+
+def test_place_is_not_saved_when_an_upload_fails():
+    class Broken(FakeDatabricks):
+        def upload(self, path, contents, overwrite):
+            raise OSError("no connection")
+
+    consumer = FakeConsumer(2)
+    with pytest.raises(OSError):
+        kafka_to_volume(consumer, Broken())
+    assert consumer.commits == 0

@@ -3,8 +3,6 @@ import json
 import re
 import time
 
-from pyspark.sql import DataFrame, functions as F
-
 TOPIC = "ga4-events"
 EVENT_SCHEMA = (
     "event_date string, event_timestamp bigint, event_name string, user_pseudo_id string, "
@@ -95,8 +93,10 @@ def spark_kafka_options(bootstrap: str, key: str, secret: str, mechanism: str) -
     }
 
 
-def parse_messages(messages: DataFrame) -> DataFrame:
+def parse_messages(messages):
     """Unpack each Kafka message into event columns, keeping where it came from."""
+    from pyspark.sql import functions as F  # not installed on the AWS notebook
+
     return messages.select(
         F.from_json(F.col("value").cast("string"), EVENT_SCHEMA).alias("event"),
         F.col("topic").alias("kafka_topic"),
